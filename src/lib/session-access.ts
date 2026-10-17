@@ -110,7 +110,8 @@ const sessionListInclude = {
         }
     },
     botConfig: true,
-    webhooks: true
+    // never the HMAC secret (correções de segurança)
+    webhooks: { select: { id: true, name: true, url: true, events: true, isActive: true, sessionId: true, userId: true, createdAt: true, updatedAt: true } }
 };
 
 /**

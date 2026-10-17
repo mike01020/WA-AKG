@@ -46,6 +46,14 @@ function getDecryptionSecrets(): string[] {
 /**
  * Primary key used for encrypting new values.
  */
+const derive = (secret: string) => crypto.createHash("sha256").update(secret).digest();
+
+/**
+ * The key that encrypts the WhatsApp credentials. It should be ENCRYPTION_KEY,
+ * kept apart from AUTH_SECRET: whoever leaks the login secret should not also
+ * get the WhatsApp sessions. (In production the server refuses to start
+ * without ENCRYPTION_KEY — see src/server/index.ts.)
+ */
 function getDerivedKey(): Buffer {
     const secrets = getDecryptionSecrets();
     if (secrets.length === 0) {

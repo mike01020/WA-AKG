@@ -27,7 +27,7 @@ export default function RegisterPage() {
     const formSchema = useMemo(() => z.object({
         name: z.string().min(2, t('register.nameMin', { min: 2 })),
         email: z.string().email(t('invalidEmail')),
-        password: z.string().min(6, t('register.passwordMin', { min: 6 })),
+        password: z.string().min(8, t('register.passwordMin', { min: 8 })),
         confirmPassword: z.string()
     }).refine((data) => data.password === data.confirmPassword, {
         message: t('register.passwordMismatch'),

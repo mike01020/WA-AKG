@@ -39,7 +39,8 @@ export async function GET(
                 ]
             },
             include: {
-                session: true
+                // Only what the list needs (not the session's QR or status internals)
+                session: { select: { id: true, sessionId: true, name: true } }
             },
             orderBy: { createdAt: 'desc' }
         });

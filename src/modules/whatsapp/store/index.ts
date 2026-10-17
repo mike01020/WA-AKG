@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { MINIMAL_STORAGE } from "@/lib/storage-mode";
 import type { WASocket, WAMessage, Contact } from "@whiskeysockets/baileys";
 import { normalizeMessageContent } from "@whiskeysockets/baileys";
 import { onMessageReceived, onMessageSent, dispatchWebhook, downloadAndSaveMedia, downloadSoundStickerAudio } from "@/lib/webhook";
@@ -66,7 +67,8 @@ export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server |
                 }
 
                 const savedMessage = await processAndSaveMessage(msg, dbSessionId, sessionId, type === 'notify', sock, config, io);
-                if (savedMessage) {
+                // (minimal storage returns `true`: nothing saved, nothing to show)
+                if (savedMessage && savedMessage !== true) {
                     processedMessages.push(savedMessage);
                     const serializedOne = {
                         ...savedMessage,
@@ -106,7 +108,7 @@ export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server |
         // a findUnique + create + contact upsert (+ media download) per message,
         // which turned a large history sync into hundreds of thousands of
         // queries and made MariaDB spike for minutes.
-        if (messages && messages.length > 0) {
+        if (messages && messages.length > 0 && !MINIMAL_STORAGE) {
             logger.info("Store", `Syncing ${messages.length} historical messages...`);
 
             // Resolve LID -> phone JID using the contacts/chats included in the
@@ -517,6 +519,18 @@ async function processAndSaveMessage(
     // Filter out Protocol & Empty Messages
     if (!msg.message) return false;
     if (!keyId || !remoteJid) return false;
+
+    // Minimal storage: nothing is saved; new messages only go out by webhook
+    if (MINIMAL_STORAGE) {
+        const tecnicas = ["protocolMessage", "senderKeyDistributionMessage", "messageContextInfo"];
+        const keys = Object.keys(msg.message).filter((k) => k !== "messageContextInfo");
+        if (!keys.length || keys.every((k) => tecnicas.includes(k))) return false;
+        if (triggerWebhook) {
+            if (fromMe) onMessageSent(sessionId, msg, null).catch(e => logger.error("Webhook", "Error in onMessageSent", e));
+            else onMessageReceived(sessionId, msg, null).catch(e => logger.error("Webhook", "Error in onMessageReceived", e));
+        }
+        return true;
+    }
 
     // Ignore specific technical message types
     const messageKeys = Object.keys(msg.message);

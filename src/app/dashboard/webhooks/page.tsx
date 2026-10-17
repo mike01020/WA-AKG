@@ -70,7 +70,9 @@ export default function WebhooksPage() {
     const tCommon = useTranslations("common");
     const { sessionId, sessions } = useSession();
     const [webhooks, setWebhooks] = useState<WebhookConfig[]>([]);
+    // Full key: only right after generating it (the server keeps just a hash)
     const [apiKey, setApiKey] = useState<string | null>(null);
+    const [keyHint, setKeyHint] = useState<string | null>(null);
     const [showApiKey, setShowApiKey] = useState(false);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
@@ -136,7 +138,7 @@ export default function WebhooksPage() {
             const res = await fetch("/api/user/api-key");
             if (res.ok) {
                 const data = await res.json();
-                setApiKey(data?.data?.apiKey);
+                setKeyHint(data?.data?.hasKey ? data?.data?.hint : null);
             }
         } catch (error) {
             console.error("Failed to fetch API key", error);
@@ -149,7 +151,9 @@ export default function WebhooksPage() {
             if (res.ok) {
                 const data = await res.json();
                 setApiKey(data?.data?.apiKey);
-                toast.success(t("toastKeyGenerated"));
+                setKeyHint(data?.data?.hint || null);
+                setShowApiKey(true);
+                toast.success("New API key generated. Copy it now: it will not be shown again.");
             }
         } catch (error) {
             toast.error(t("toastKeyFailed"));
@@ -373,6 +377,8 @@ export default function WebhooksPage() {
                     <div className="flex-1 min-w-0 bg-muted border border-border rounded-md px-2.5 py-2 font-mono text-xs overflow-x-auto styled-scrollbar">
                         {apiKey ? (
                             showApiKey ? apiKey : "••••••••••••••••••••••••••••••••"
+                        ) : keyHint ? (
+                            <span>{keyHint} <span className="text-muted-foreground font-sans">(hidden — generate a new one if you lost it)</span></span>
                         ) : (
                             <span className="text-muted-foreground font-sans">{t("noApiKey")}</span>
                         )}
@@ -404,15 +410,20 @@ export default function WebhooksPage() {
                             variant="outline"
                             className="shadow-none rounded-md h-11 sm:h-9"
                             onClick={() => {
-                                if (apiKey) setShowRegenConfirm(true);
+                                if (apiKey || keyHint) setShowRegenConfirm(true);
                                 else generateNewApiKey();
                             }}
                         >
                             <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                            {apiKey ? t("regenerateKey") : t("generateKey")}
+                            {apiKey || keyHint ? t("regenerateKey") : t("generateKey")}
                         </Button>
                     </div>
                 </div>
+                {apiKey && (
+                    <p className="text-xs font-medium text-amber-600">
+                        Copy this key now and store it safely: for security it is saved only as a hash and will not be shown again.
+                    </p>
+                )}
                 {apiKey && (
                     <p className="text-xs text-muted-foreground">
                         {t("curlExample")}:{" "}
