@@ -12,15 +12,20 @@ ENV NEXTAUTH_SECRET="build_secret_must_be_at_least_32_characters_long_for_nextjs
 # Dependency layer — cache-friendly: only rerun when package*.json changes
 COPY package*.json ./
 COPY prisma ./prisma/
-RUN npm ci --legacy-peer-deps && npm cache clean --force
+# --include=dev: NODE_ENV=production above would skip devDependencies, and the
+# Prisma CLI (devDependency) is needed to build. Without it `npx prisma` fetched
+# the newest Prisma (8), which has no `generate`, and the build failed.
+RUN npm ci --legacy-peer-deps --include=dev && npm cache clean --force
 
 # Source & build
 COPY . .
-RUN npx prisma generate && npm run build
+RUN ./node_modules/.bin/prisma generate && npm run build
 
 # Strip devDeps from node_modules after build
 # tsx needed at runtime, kept explicitly
-RUN npm prune --omit=dev && npm install --no-save tsx typescript
+# tsx and the project's Prisma CLI (pinned: `npx prisma` would download the newest
+# major at every start) are needed at runtime
+RUN npm prune --omit=dev && npm install --no-save --legacy-peer-deps tsx typescript prisma@5.22.0
 
 # Production image
 FROM node:26-alpine AS runner
@@ -47,4 +52,4 @@ ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 EXPOSE 3000
 
-CMD ["sh", "-c", "npx prisma db push && (if [ -n \"$ADMIN_EMAIL\" ] && [ -n \"$ADMIN_PASSWORD\" ]; then node scripts/setup-admin.js \"$ADMIN_EMAIL\" \"$ADMIN_PASSWORD\"; fi) && node node_modules/tsx/dist/cli.mjs src/server/index.ts"]
+CMD ["sh", "-c", "./node_modules/.bin/prisma db push --skip-generate && (if [ -n \"$ADMIN_EMAIL\" ] && [ -n \"$ADMIN_PASSWORD\" ]; then node scripts/setup-admin.js \"$ADMIN_EMAIL\" \"$ADMIN_PASSWORD\"; fi) && node node_modules/tsx/dist/cli.mjs src/server/index.ts"]
