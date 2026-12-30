@@ -19,13 +19,15 @@ RUN npm ci --legacy-peer-deps --include=dev && npm cache clean --force
 
 # Source & build
 COPY . .
-RUN ./node_modules/.bin/prisma generate && npm run build
+RUN node node_modules/prisma/build/index.js generate && npm run build
 
-# Strip devDeps from node_modules after build
-# tsx needed at runtime, kept explicitly
-# tsx and the project's Prisma CLI (pinned: `npx prisma` would download the newest
-# major at every start) are needed at runtime
-RUN npm prune --omit=dev && npm install --no-save --legacy-peer-deps tsx typescript prisma@5.22.0
+# Strip devDeps from node_modules after build. tsx (starts the server) and the
+# Prisma CLI (db push at start) are regular dependencies in package.json, so prune
+# keeps them. (`npm install --no-save` after prune reports "up to date" on recent
+# npm and installs nothing.) The build stops here if either is missing.
+RUN npm prune --omit=dev --legacy-peer-deps \
+    && test -f node_modules/prisma/build/index.js \
+    && test -f node_modules/tsx/dist/cli.mjs
 
 # Production image
 FROM node:26-alpine AS runner
@@ -52,4 +54,4 @@ ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 EXPOSE 3000
 
-CMD ["sh", "-c", "./node_modules/.bin/prisma db push --skip-generate && (if [ -n \"$ADMIN_EMAIL\" ] && [ -n \"$ADMIN_PASSWORD\" ]; then node scripts/setup-admin.js \"$ADMIN_EMAIL\" \"$ADMIN_PASSWORD\"; fi) && node node_modules/tsx/dist/cli.mjs src/server/index.ts"]
+CMD ["sh", "-c", "node node_modules/prisma/build/index.js db push --skip-generate && (if [ -n \"$ADMIN_EMAIL\" ] && [ -n \"$ADMIN_PASSWORD\" ]; then node scripts/setup-admin.js \"$ADMIN_EMAIL\" \"$ADMIN_PASSWORD\"; fi) && node node_modules/tsx/dist/cli.mjs src/server/index.ts"]
